@@ -4,7 +4,7 @@ import socket
 import time
 import urllib.request
 from dataclasses import dataclass
-from urllib.error import URLError
+from urllib.error import HTTPError, URLError
 from urllib.parse import urlparse
 
 
@@ -26,6 +26,11 @@ def checar_http(nome: str, alvo: str, timeout: float = 2.0) -> ResultadoCheck:
             latencia = int((time.perf_counter() - inicio) * 1000)
             codigo = resposta.getcode()
             return ResultadoCheck(nome, alvo, "http", 200 <= codigo < 500, latencia, f"HTTP {codigo}")
+    except HTTPError as exc:
+        # o urllib trata 4xx e 5xx como erro, mas aqui 4xx quer dizer que o servico respondeu
+        exc.close()
+        latencia = int((time.perf_counter() - inicio) * 1000)
+        return ResultadoCheck(nome, alvo, "http", exc.code < 500, latencia, f"HTTP {exc.code}")
     except (URLError, TimeoutError, ValueError) as exc:
         latencia = int((time.perf_counter() - inicio) * 1000)
         return ResultadoCheck(nome, alvo, "http", False, latencia, str(exc))
@@ -38,7 +43,7 @@ def checar_tcp(nome: str, alvo: str, timeout: float = 2.0) -> ResultadoCheck:
         with socket.create_connection((host, porta), timeout=timeout):
             latencia = int((time.perf_counter() - inicio) * 1000)
             return ResultadoCheck(nome, alvo, "tcp", True, latencia, "conexao aceita")
-    except OSError as exc:
+    except (OSError, ValueError) as exc:
         latencia = int((time.perf_counter() - inicio) * 1000)
         return ResultadoCheck(nome, alvo, "tcp", False, latencia, str(exc))
 
